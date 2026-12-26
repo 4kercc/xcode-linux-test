@@ -39,7 +39,8 @@ jobs:
             $TC/lipo -info out/hello_swift
 
             echo "=== [4/5] xcodebuild macOS .app ==="
-            /usr/bin/xcodebuild -project DemoApp/DemoApp.xcodeproj -scheme DemoApp -configuration Release -sdk macosx -derivedDataPath /work/workspace/build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            xcodebuild -list -project DemoApp/DemoApp.xcodeproj || true
+            /usr/bin/xcodebuild -project DemoApp/DemoApp.xcodeproj -scheme DemoApp -configuration Release -sdk macosx -derivedDataPath /work/workspace/build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build || \n            /usr/bin/xcodebuild -project DemoApp/DemoApp.xcodeproj -target DemoApp -configuration Release -sdk macosx CONFIGURATION_BUILD_DIR=/work/workspace/build/dd/Build/Products/Release CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
             echo "=== [5/5] bundle / artifact layout ==="
             cp -R /work/workspace/build/dd/Build/Products/Release/DemoApp.app /work/workspace/out/DemoApp.app
