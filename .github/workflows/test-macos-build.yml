@@ -1,0 +1,67 @@
+name: Build macOS apps on Linux (ARM64)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run macOS guest via iDroid and compile
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@main
+        with:
+          enable-network: "true"
+          prepare-swiftpm: "false"
+          timeout: "1800"
+          command: |
+            set -ex
+            uname -a
+            sw_vers
+            mkdir -p /work/workspace/out
+            TC=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+            SDK=$(/usr/bin/xcrun --sdk macosx --show-sdk-path)
+
+            echo "=== [1/5] C -> Mach-O (macosx sdk) ==="
+            $TC/clang -isysroot "$SDK" -arch arm64 -target arm64-apple-macosx14.0 src/hello.c -o out/hello_c
+            $TC/lipo -info out/hello_c
+
+            echo "=== [2/5] ObjC + AppKit/Foundation ==="
+            $TC/clang -isysroot "$SDK" -arch arm64 -target arm64-apple-macosx14.0 -fobjc-arc src/hello_mac.m -framework Foundation -framework AppKit -o out/hello_mac
+            $TC/lipo -info out/hello_mac
+
+            echo "=== [3/5] Swift -> Mach-O ==="
+            $TC/swiftc -sdk "$SDK" -target arm64-apple-macosx14.0 src/hello.swift -o out/hello_swift
+            $TC/lipo -info out/hello_swift
+
+            echo "=== [4/5] xcodebuild macOS .app ==="
+            /usr/bin/xcodebuild -project DemoApp/DemoApp.xcodeproj -scheme DemoApp -configuration Release -sdk macosx -derivedDataPath /work/workspace/build/dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+            echo "=== [5/5] bundle / artifact layout ==="
+            cp -R /work/workspace/build/dd/Build/Products/Release/DemoApp.app /work/workspace/out/DemoApp.app
+            ls -laR /work/workspace/out
+
+      - name: Inspect Mach-O binaries on Linux host
+        run: |
+          set -euxo pipefail
+          file out/hello_c out/hello_mac out/hello_swift out/DemoApp.app/Contents/MacOS/DemoApp || true
+          python3 - <<'PY'
+          import struct, glob
+          for p in sorted(glob.glob('out/*') + glob.glob('out/DemoApp.app/Contents/MacOS/*')):
+              with open(p,'rb') as f: hdr=f.read(8)
+              if len(hdr)>=8 and hdr[:4] in (b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xcf'):
+                  magic, cputype = struct.unpack('<II', hdr)
+                  print(f"[MACHO OK] {p} magic=0x{magic:08x} cputype=0x{cputype:08x} ({'ARM64' if cputype==0x0100000C else hex(cputype)})")
+          PY
+          ls -laR out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-binaries
+          path: |
+            out/*
+          retention-days: 7
