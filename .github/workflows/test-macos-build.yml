@@ -52,7 +52,8 @@ jobs:
           file out/hello_c out/hello_mac out/hello_swift out/DemoApp.app/Contents/MacOS/DemoApp || true
           python3 - <<'PY'
           import struct, glob
-          for p in sorted(glob.glob('out/*') + glob.glob('out/DemoApp.app/Contents/MacOS/*')):
+          import os
+          for p in sorted([p for p in glob.glob('out/*') if os.path.isfile(p)] + ['out/DemoApp.app/Contents/MacOS/DemoApp']):
               with open(p,'rb') as f: hdr=f.read(8)
               if len(hdr)>=8 and hdr[:4] in (b'\xcf\xfa\xed\xfe', b'\xfe\xed\xfa\xcf'):
                   magic, cputype = struct.unpack('<II', hdr)
